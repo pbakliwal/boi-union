@@ -7,10 +7,10 @@
 // (scripts/ingest.js) and the upload endpoint (routes/ingest.js).
 //
 // The bank's export layout varies month to month (column order, names,
-// SN column, TOTAL vs NIL, UNION CODE- prefixes, extra preamble rows). The
+// SN column, extra metadata columns like BRANCH SOL, extra preamble rows). The
 // parser therefore scans the first five rows for a complete header rather than assuming a fixed
-// position, resolves columns by alias, and treats every non-standard column
-// as a union bucket, summing them for the amount.
+// position, resolves columns by alias, and reads the amount solely from the
+// header column whose name contains "Contribution".
 
 const XLSX = require('xlsx');
 const { createHash } = require('crypto');
@@ -25,15 +25,9 @@ const LOCATION_ALIASES = ['LOCATION DESCRIPTION', 'LOC_DESCR', 'LOCATION', 'BRAN
 const SCALE_ALIASES = ['SCALE', 'GRADE'];
 const DISTRICT_ALIASES = ['DISTRICT'];
 
-// Columns that are NOT union buckets (everything else in the header is).
-const META_COLUMNS = new Set([
-  ...SN_TOKENS,
-  'EMPLOYEE ID', 'EMP ID', 'EMPLOYEE NAME', 'NAME', 'EMP NAME',
-  'MOB', 'MOBILE', 'PHONE',
-  'LOC_DESCR', 'LOCATION DESCRIPTION', 'LOCATION', 'BRANCH',
-  'DEPARTMENT', 'DEPT', 'DESIGNATION', 'SCALE', 'GRADE', ...DISTRICT_ALIASES,
-  'DOB', 'DOJ', 'GENDER', 'SEX', 'TOTAL', 'NIL',
-]);
+function isContributionHeader(name) {
+  return /contribution/i.test(String(name || ''));
+}
 
 // Recognize header-like rows to preserve column errors if no complete header is found.
 function isHeaderRow(cells) {
@@ -110,11 +104,6 @@ function cleanMobile(raw) {
   return digits.length >= 7 && digits.length <= 13 ? digits : null;
 }
 
-// Normalize a union column label (drop a "UNION CODE-" prefix, trim).
-function normUnion(name) {
-  return String(name || '').replace(/^union\s*code\s*[-:]\s*/i, '').trim();
-}
-
 function firstIndex(colMap, aliases) {
   for (const a of aliases) if (colMap[a] !== undefined) return colMap[a];
   return undefined;
@@ -132,7 +121,7 @@ function parseUnionCsv(text) {
     const names = cells.map((cell) => String(cell || '').trim().toUpperCase());
     return [EMP_ID_ALIASES, EMP_NAME_ALIASES, LOCATION_ALIASES, SCALE_ALIASES, DISTRICT_ALIASES]
       .every((aliases) => aliases.some((name) => names.includes(name))) &&
-      names.some((name) => name && !META_COLUMNS.has(name));
+      names.some((name) => isContributionHeader(name));
   });
   if (headerIdx === -1) headerIdx = headerRows.findIndex(isHeaderRow);
   if (headerIdx === -1) {
@@ -161,16 +150,26 @@ function parseUnionCsv(text) {
     throw err;
   }
 
-  // Union columns = every header cell that isn't a known meta column.
-  const unionCols = [];
+  // Amount comes solely from the header column containing "Contribution" (no other columns).
+  const contribCols = [];
   header.forEach((name, i) => {
-    if (name && !META_COLUMNS.has(name.toUpperCase())) unionCols.push({ index: i, name: normUnion(name) });
+    if (isContributionHeader(name)) contribCols.push({ index: i, name });
   });
-  if (unionCols.length === 0) {
-    const err = new Error('No union/deduction columns found in the header.');
+  const exactContrib = contribCols.filter((c) => c.name.toUpperCase() === 'CONTRIBUTION');
+  const selectedCols = exactContrib.length === 1 ? exactContrib : contribCols;
+  if (selectedCols.length === 0) {
+    const err = new Error('No Contribution column found in the header (expected a column name containing "Contribution").');
     err.status = 400;
     throw err;
   }
+  if (selectedCols.length > 1) {
+    const err = new Error(
+      `Multiple Contribution columns found in the header (${selectedCols.map((c) => c.name).join(', ')}). Keep only one Contribution column.`
+    );
+    err.status = 400;
+    throw err;
+  }
+  const contribCol = selectedCols[0];
 
   const rows = [];
   for (let li = headerIdx + 1; li < allCells.length; li++) {
@@ -186,14 +185,7 @@ function parseUnionCsv(text) {
       throw err;
     }
 
-    let amount = 0;
-    let unionLabel = null;
-    let best = 0;
-    for (const u of unionCols) {
-      const v = num(cells[u.index]);
-      amount += v;
-      if (v > best) { best = v; unionLabel = u.name; }
-    }
+    const amount = num(cells[contribCol.index]);
 
     const gender = idGender !== undefined ? String(cells[idGender] || '').trim().toUpperCase() : '';
     rows.push({
@@ -206,11 +198,11 @@ function parseUnionCsv(text) {
       joined_on: idDoj !== undefined ? parseDate(cells[idDoj]) : null,
       mobile: idMobile !== undefined ? cleanMobile(cells[idMobile]) : null,
       amount,
-      union: unionLabel,
+      union: null,
     });
   }
 
-  return { rows, unionCols: unionCols.map((u) => u.name) };
+  return { rows, unionCols: [contribCol.name] };
 }
 
 // Parse a native Excel workbook (.xlsx/.xls) by converting its first sheet to

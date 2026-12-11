@@ -122,7 +122,7 @@ export default function Import() {
             {busy ? 'Working…' : 'Preview'}
           </button>
         </div>
-        <p className="muted">Upload the complete zone roster with a DISTRICT column for every employee. Districts and branches are created from the file. A changed file replaces this zone's draft contributions for the selected month.</p>
+        <p className="muted">Upload the complete zone roster with DISTRICT and Contribution columns for every employee. Districts and branches are created from the file. A changed file replaces this zone's draft contributions for the selected month.</p>
         {filename && <div className="muted">{filename} — importing into {monthName(month)} {year}</div>}
         {error && <div className="error">{error}</div>}
       </div>

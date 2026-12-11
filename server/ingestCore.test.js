@@ -48,7 +48,7 @@ test('rejects duplicate IDs and invalid input before any writes', async () => {
 
 test('CSV and Excel retain the same normalized import shape', () => {
   const cells = [
-    ['EMPLOYEE ID', 'NAME', 'BRANCH', 'SCALE', 'INDORE ZONE 1', 'DISTRICT'],
+    ['EMPLOYEE ID', 'NAME', 'BRANCH', 'SCALE', 'Contribution', 'DISTRICT'],
     ['100000', 'Member Zero', 'Branch 0', 'CK1', 0, 'Indore'],
     ['100001', 'Member One', 'Branch 1', 'SS1', 50, 'Dewas'],
   ];
@@ -59,29 +59,29 @@ test('CSV and Excel retain the same normalized import shape', () => {
   assert.deepEqual(parseUnionWorkbook(excel), parseUnionCsv(csv));
 });
 
-test('CSV and Excel exclude SNO serial numbers from contribution amounts', () => {
+test('CSV and Excel read amount solely from the Contribution column and ignore SNO, BRANCH SOL, and other columns', () => {
   const cells = [
-    ['AWARD STAFF CONTRIBUTION - BHOPAL ZONE - APRIL 2026'],
-    ['SNO', 'EMPLOYEE ID', 'EMPLOYEE NAME', 'DESIGNATION', 'LOCATION DESCRIPTION', 'SCALE', 'UNION CODE-BHOPAL', 'UNION CODE-INDORE ZONE 1', 'TOTAL', 'DISTRICT'],
-    [1, '100000', 'Member One', 'CUSTOMER SERVICE ASSOCIATE', 'AHMEDPUR', 'CK1', 100, 0, 100, 'Sehore'],
-    [6, '100001', 'Member Two', 'CASH PEON', 'AIRPORT ROAD', 'SS1', 50, 0, 50, 'Bhopal'],
-    [20, '100002', 'Member Three', 'ARMED GUARD', 'ARERA COLONY', 'SS2', 0, 0, 0, 'Bhopal'],
-    [30, '100003', 'Member Four', 'CUSTOMER SERVICE ASSOCIATE', 'AHMEDPUR', 'CK1', 60, 20, 80, 'Sehore'],
+    ['AWARD STAFF CONTRIBUTION - KHANDWA ZONE - AUGUST 2026'],
+    ['SNO', 'EMPLOYEE ID', 'EMPLOYEE NAME', 'BRANCH SOL', 'DESIGNATION', 'LOCATION DESCRIPTION', 'CATEGORY', 'SCALE', 'Monthly Contribution', 'UNION CODE-BHOPAL', 'TOTAL', 'DISTRICT'],
+    [1, '167588', 'MUKESH RAJU CHOUBEY', 9516, 'SR CUSTOMER SERVICE ASSOCIATE', 'AHMEDPUR KHAIGAON', 'CK', 'CK1', 100, 999, 100, 'Khandwa'],
+    [6, '213899', 'Sunny', 9536, 'SAFAI KARMACHARI CUM DAFTARY', 'AMLA TOWN', 'SS2', 'SS2', 50, 888, 50, 'betul'],
+    [20, '230238', 'HIMANSHU SHARMA', 9975, 'CUSTOMER SERVICE ASSOCIATE', 'ATUDKHAS', 'CK', 'CK1', 0, 777, 0, 'Khandwa'],
+    [30, '194743', 'VIKAS DINESH SANKATH', 'LD14', 'SAFAI KARMACHARI CUM DAFTARY', 'LDO KHANDWA', 'SS2', 'SS2', 50, 0, 50, 'Khandwa'],
   ];
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(cells), 'union');
   const excel = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
   const csv = cells.map((row) => row.join(',')).join('\n');
   const parsed = parseUnionCsv(csv);
-  assert.deepEqual(parsed.unionCols, ['BHOPAL', 'INDORE ZONE 1']);
-  assert.deepEqual(parsed.rows.map((row) => row.amount), [100, 50, 0, 80]);
-  assert.deepEqual(parsed.rows.map((row) => row.district), ['Sehore', 'Bhopal', 'Bhopal', 'Sehore']);
+  assert.deepEqual(parsed.unionCols, ['Monthly Contribution']);
+  assert.deepEqual(parsed.rows.map((row) => row.amount), [100, 50, 0, 50]);
+  assert.deepEqual(parsed.rows.map((row) => row.district), ['Khandwa', 'betul', 'Khandwa', 'Khandwa']);
   assert.deepEqual(parseUnionWorkbook(excel), parsed);
 });
 
 test('CSV and Excel find a complete header within the first five rows', async (context) => {
   const data = [
-    ['S.NO', 'EMP ID', 'EMP NAME', 'LOCATION', 'GRADE', 'UNION CODE-INDORE ZONE 1', 'DISTRICT'],
+    ['S.NO', 'EMP ID', 'EMP NAME', 'LOCATION', 'GRADE', 'CONTRIBUTION', 'DISTRICT'],
     [1, '100000', 'Member Zero', 'Branch 0', 'CK1', 0, 'Indore'],
     [2, '100001', 'Member One', 'Branch 1', 'SS1', 50, 'Indore'],
   ];
@@ -110,7 +110,7 @@ test('CSV and Excel report header errors only after checking the first five rows
     {
       cells: [
         ...Array.from({ length: 5 }, () => ['Salary register heading']),
-        ['EMPLOYEE ID', 'NAME', 'BRANCH', 'SCALE', 'INDORE ZONE 1', 'DISTRICT'],
+        ['EMPLOYEE ID', 'NAME', 'BRANCH', 'SCALE', 'Contribution', 'DISTRICT'],
         ['100000', 'Member Zero', 'Branch 0', 'CK1', 100, 'Indore'],
       ],
       message: /first 5 rows/,
@@ -118,18 +118,22 @@ test('CSV and Excel report header errors only after checking the first five rows
     {
       cells: [
         ...Array.from({ length: 5 }, () => []),
-        ['EMPLOYEE ID', 'NAME', 'BRANCH', 'SCALE', 'INDORE ZONE 1', 'DISTRICT'],
+        ['EMPLOYEE ID', 'NAME', 'BRANCH', 'SCALE', 'Contribution', 'DISTRICT'],
         ['100000', 'Member Zero', 'Branch 0', 'CK1', 100, 'Indore'],
       ],
       message: /first 5 rows/,
     },
     {
-      cells: [['Salary register'], ['SN', 'NAME', 'BRANCH', 'SCALE', 'INDORE ZONE 1']],
+      cells: [['Salary register'], ['SN', 'NAME', 'BRANCH', 'SCALE', 'Contribution']],
       message: /Header is missing required columns/,
     },
     {
-      cells: [['Salary register'], ['EMPLOYEE ID', 'NAME', 'BRANCH', 'SCALE', 'DISTRICT']],
-      message: /No union\/deduction columns/,
+      cells: [['Salary register'], ['EMPLOYEE ID', 'NAME', 'BRANCH', 'SCALE', 'BRANCH SOL', 'UNION CODE-KHANDWA ZONE', 'DISTRICT']],
+      message: /No Contribution column found/,
+    },
+    {
+      cells: [['Salary register'], ['EMPLOYEE ID', 'NAME', 'BRANCH', 'SCALE', 'Monthly Contribution', 'Arrears Contribution', 'DISTRICT']],
+      message: /Multiple Contribution columns found/,
     },
   ];
   for (const { cells, message } of cases) {
@@ -147,14 +151,14 @@ test('CSV and Excel require DISTRICT and never treat it as a deduction', () => {
   const cases = [
     {
       cells: [
-        ['EMPLOYEE ID', 'NAME', 'BRANCH', 'SCALE', 'UNION'],
+        ['EMPLOYEE ID', 'NAME', 'BRANCH', 'SCALE', 'Contribution'],
         ['100000', 'Member', 'Branch', 'CK1', 100],
       ],
       message: /missing required columns.*DISTRICT/,
     },
     {
       cells: [
-        ['DISTRICT', 'EMPLOYEE ID', 'NAME', 'BRANCH', 'SCALE', 'UNION'],
+        ['DISTRICT', 'EMPLOYEE ID', 'NAME', 'BRANCH', 'SCALE', 'Contribution'],
         [' ', '100000', 'Member', 'Branch', 'CK1', 100],
       ],
       message: /Employee 100000 on row 2 has no DISTRICT/,
@@ -171,12 +175,12 @@ test('CSV and Excel require DISTRICT and never treat it as a deduction', () => {
     }
   }
   const cells = [
-    [' district ', 'GRADE', 'EMP ID', 'LOCATION', 'EMP NAME', 'UNION CODE-BHOPAL'],
+    [' district ', 'GRADE', 'EMP ID', 'LOCATION', 'EMP NAME', 'Contribution'],
     ['  Sehore  ', 'CK1', '100000', 'Branch', 'Member', 100],
     ['123', 'SS1', '100001', 'Branch', 'Member Two', 50],
   ];
   const parsed = parseUnionCsv(cells.map((row) => row.join(',')).join('\n'));
-  assert.deepEqual(parsed.unionCols, ['BHOPAL']);
+  assert.deepEqual(parsed.unionCols, ['Contribution']);
   assert.deepEqual(parsed.rows.map((row) => [row.district, row.amount]), [['Sehore', 100], ['123', 50]]);
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(cells), 'Register');

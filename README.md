@@ -160,8 +160,8 @@ atomic data changes and safe same-file retries rather than partial progress.
 (the report) — it never wipes master data. The member roster (branch/category/active-or-left)
 is synced **only when importing that zone's latest month**; importing an **older** month is a back-fill
 that records just its contributions and leaves the current master untouched. The export layout
-varies month to month (column order/names, `UNION CODE-` prefixes, `TOTAL` vs trailing `NIL`,
-quoted commas) — the parser handles all of these.
+varies month to month (column order/names, `TOTAL` vs trailing `NIL`,
+quoted commas) — the parser resolves columns by header name and reads the amount solely from the `Contribution` column.
 
 **Deleting a month.** On the Monthly page (or the audit header) an admin can **Delete** a
 month — this removes only that month's contributions and the period row; members, branches and
@@ -210,7 +210,7 @@ rollback, duplicate rejection, concurrent imports, backfills and finalized-month
 
 **Header detection checks the first five rows.** For both CSV and Excel, the parser selects
 the first complete header containing Employee ID, Name, Location/Branch, Scale/Grade, District, and a
-union/deduction column, using the supported column aliases. Titles and blank rows above it
+`Contribution` column, using the supported column aliases. Titles and blank rows above it
 are ignored, but count toward the five-row limit. Employee data is parsed from the following
 row. A leading `SN` column is optional, and columns can be reordered. If no valid header is
 found in those five rows, the import reports the existing header or missing-column error.
